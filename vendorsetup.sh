@@ -23,10 +23,12 @@ fi
 
 if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
     export FOX_AB_DEVICE=1
+    # Recovery ramdisk lives in vendor_boot (no dedicated recovery partition)
+    export FOX_VENDOR_BOOT_RECOVERY=1
     export FOX_USE_BASH_SHELL=1
     export FOX_USE_SED_BINARY=1
     export FOX_USE_TAR_BINARY=1
     export FOX_ENABLE_APP_MANAGER=1
-    export FOX_USE_NANO_EDITOR=1
-    export FOX_USE_LZMA_COMPRESSION=1
+    # Nano is built from sources by default in fox_16.0; FOX_USE_NANO_EDITOR is obsolete
+    export OF_USE_LZMA_COMPRESSION=1
 fi
