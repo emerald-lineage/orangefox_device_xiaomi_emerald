@@ -1,0 +1,22 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+# Recovery-only product configuration for emerald (OrangeFox / fox_16.0).
+#
+
+DEVICE_PATH := device/xiaomi/emerald
+
+PRODUCT_SOONG_NAMESPACES += $(DEVICE_PATH)
+
+# Recovery root files: USB setup from the stock 305 recovery ramdisk (same file as in the
+# LineageOS 24.0 device tree). TARGET_COPY_OUT_RECOVERY installs into the recovery ramdisk root.
+PRODUCT_COPY_FILES += \
+    $(DEVICE_PATH)/recovery/root/init.recovery.mt6789.rc:$(TARGET_COPY_OUT_RECOVERY)/root/init.recovery.mt6789.rc
+
+# Recovery fstab (TWRP/OrangeFox). Initially the stock fstab.mt6789; see README "Статус".
+TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery/root/etc/recovery.fstab
+
+# Display density of the stock panel; recovery UI uses its own scaling (OF_SCREEN_* in BoardConfig).
+PRODUCT_PROPERTY_OVERRIDES += \
+    ro.sf.lcd_density=432

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Local manifest для дерева OrangeFox fox_16.0.
+     Скопировать в .repo/local_manifests/emerald.xml после repo init. -->
+<manifest>
+  <project name="emerald-lineage/orangefox_device_xiaomi_emerald"
+           path="device/xiaomi/emerald"
+           remote="github"
+           revision="main" />
+
+  <!-- Prebuilt GKI 6.12.30 из стока 305: Image.lz4, dtb, dtbo и vendor_ramdisk модули -->
+  <project name="emerald-lineage/android_device_xiaomi_emerald-kernel"
+           path="device/xiaomi/emerald-kernel"
+           remote="github"
+           revision="main" />
+</manifest>
