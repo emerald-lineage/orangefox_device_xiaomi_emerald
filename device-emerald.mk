@@ -24,7 +24,9 @@ PRODUCT_CHECK_PREBUILT_MAX_PAGE_SIZE := false
 # Recovery root files: USB setup from the stock 305 recovery ramdisk (same file as in the
 # LineageOS 24.0 device tree). TARGET_COPY_OUT_RECOVERY installs into the recovery ramdisk root.
 PRODUCT_COPY_FILES += \
-    $(DEVICE_PATH)/recovery/root/init.recovery.mt6789.rc:$(TARGET_COPY_OUT_RECOVERY)/root/init.recovery.mt6789.rc
+    $(DEVICE_PATH)/recovery/root/init.recovery.mt6789.rc:$(TARGET_COPY_OUT_RECOVERY)/root/init.recovery.mt6789.rc \
+    $(DEVICE_PATH)/recovery/root/init.recovery.usb.rc:$(TARGET_COPY_OUT_RECOVERY)/root/init.recovery.usb.rc \
+    $(DEVICE_PATH)/recovery/root/system/etc/twrp.flags:$(TARGET_COPY_OUT_RECOVERY)/root/system/etc/twrp.flags
 
 # Recovery fstab (TWRP/OrangeFox). Initially the stock fstab.mt6789; see README "Статус".
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery/root/system/etc/recovery.fstab

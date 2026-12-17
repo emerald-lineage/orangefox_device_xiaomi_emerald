@@ -169,6 +169,10 @@ TW_THEME := portrait_hdpi
 TW_FRAMERATE := 120
 TW_MAX_BRIGHTNESS := 4095
 TW_USE_LEGACY_BATTERY_SERVICES := true
+# USB: fox init.rc owns the adb/fastboot/sideload configfs gadget; init.recovery.usb.rc
+# adds the MTP function (ffs.mtp) and the mtp,adb composition (no f_mtp in kernel).
+TW_EXCLUDE_DEFAULT_USB_INIT := true
+TW_HAS_MTP := true
 TW_INCLUDE_NTFS_3G := true
 TW_INCLUDE_F2FS := true
 TW_EXCLUDE_APEX := true

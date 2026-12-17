@@ -1,0 +1,5 @@
+# OrangeFox/TWRP flags for emerald (MT6789, UFS storage).
+# Mount points/partitions come from recovery.fstab (AOSP v2 format); this file adds
+# the removable storage as v1 entries so it appears as a normal storage in the UI.
+# microSD host is 11240000.mmc -> mmcblk0 (UFS disks are sda/sdb).
+/external_sd auto /dev/block/mmcblk0p1 /dev/block/mmcblk0 flags=display="MicroSD";storage;wipeingui;removable
