@@ -27,7 +27,7 @@ PRODUCT_COPY_FILES += \
     $(DEVICE_PATH)/recovery/root/init.recovery.mt6789.rc:$(TARGET_COPY_OUT_RECOVERY)/root/init.recovery.mt6789.rc
 
 # Recovery fstab (TWRP/OrangeFox). Initially the stock fstab.mt6789; see README "Статус".
-TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery/root/etc/recovery.fstab
+TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery/root/system/etc/recovery.fstab
 
 # Display density of the stock panel; recovery UI uses its own scaling (OF_SCREEN_* in BoardConfig).
 PRODUCT_PROPERTY_OVERRIDES += \

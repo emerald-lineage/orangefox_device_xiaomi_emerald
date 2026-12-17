@@ -55,7 +55,7 @@ mka vendorbootimage
 
 1. Упаковка recovery в `vendor_boot` header v4 (64 МБ) и загрузка vendor-ramdisk с модулями
    из `emerald-kernel/vendor_ramdisk` (тач `ft3683g`/`gt9916`, дисплей, хранилище).
-2. Fstab/flags для TWRP: current `recovery/root/etc/recovery.fstab` — копия стокового
+2. Fstab/flags для TWRP: current `recovery/root/system/etc/recovery.fstab` — копия стокового
    `fstab.mt6789`, нужна адаптация под OrangeFox (logical/erofs/super, `/data` с FBE).
 3. FBE-дешифровка на MTK: KeyMint/keymaster, vold/metadata в recovery.
 4. A/B: слоты, флаг `OF_AB_DEVICE_WITH_RECOVERY_PARTITION` намеренно не выставлен (отдельного
