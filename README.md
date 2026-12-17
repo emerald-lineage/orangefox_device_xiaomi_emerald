@@ -1,15 +1,45 @@
-# orangefox_device_xiaomi_emerald
+# OrangeFox Recovery Device Tree — Xiaomi emerald
 
-Дерево устройства OrangeFox Recovery для **emerald** (POCO M6 Pro 4G / Redmi Note 13 Pro 4G):
-отдельная recovery-сборка на базе манифеста OrangeFox **`fox_16.0`** (Android 16 / AOSP
-`android-16.0.0_r1`), не связанная с деревом LineageOS 24.0.
+Дерево устройства для сборки неофициального **OrangeFox Recovery R12.0** для
+**POCO M6 Pro 4G / Redmi Note 13 Pro 4G** (`emerald`, MediaTek MT6789).
 
-- **Устройство:** `emerald`, MediaTek MT6789, сток HyperOS 3 `OS3.0.305.0.WNFMIXM`.
-- **Ядро:** prebuilt GKI 6.12.30 из стока, репозиторий
+- **База:** манифест OrangeFox `fox_16.0` (Android 16 / AOSP `android-16.0.0_r1`).
+- **Ядро:** prebuilt GKI 6.12.30 из стока, подключается из
   [`emerald-lineage/android_device_xiaomi_emerald-kernel`](https://github.com/emerald-lineage/android_device_xiaomi_emerald-kernel)
-  подключается в `device/xiaomi/emerald-kernel`.
-- **Recovery:** лежит в `vendor_boot` (отдельного `recovery`-раздела нет), устройство A/B,
-  dynamic partitions (`super`), `system`/`product`/`system_ext`/`vendor` — erofs.
+  (`device/xiaomi/emerald-kernel`).
+- **Recovery:** лежит в `vendor_boot` (header v4, отдельного `recovery`-раздела нет),
+  устройство A/B, dynamic partitions (`super`), `system`/`product`/`system_ext`/`vendor` — erofs,
+  `userdata` — f2fs.
+- **Совместимость:** собрано и проверено на LineageOS 2.25.1 (2026-12-17), слот `_a`.
+
+## Скачать
+
+Готовые образы публикуются в разделе
+[**Releases**](https://github.com/emerald-lineage/orangefox_device_xiaomi_emerald/releases).
+
+- `OrangeFox-R12.0-Unofficial-emerald.img` — образ `vendor_boot` для прошивки через fastboot.
+- `OrangeFox-R12.0-Unofficial-emerald.zip` — установщик для прошивки из recovery.
+
+## Установка
+
+Загрузчик должен быть **разблокирован**. Никогда не блокируйте загрузчик обратно.
+
+```bash
+fastboot getvar current-slot
+# для активного слота _a:
+fastboot flash vendor_boot_a OrangeFox-R12.0-Unofficial-emerald.img
+# для слота _b используйте vendor_boot_b
+
+fastboot reboot
+```
+
+В OrangeFox входите кнопками (Power + Volume Down / комбинацией для устройства),
+не через `fastboot reboot recovery`.
+
+> Образ заменяет `vendor_boot` целиком: platform-фрагмент `vendor_ramdisk` взят из
+> LineageOS 2.25.1. Перед прошивкой сделайте бэкап своего `vendor_boot`
+> (`vendor_boot_a` / `vendor_boot_b`). На стоковой HyperOS и других прошивках сборка
+> не проверялась.
 
 ## Что где лежит
 
@@ -19,13 +49,9 @@ twrp_emerald.mk               подключение vendor/twrp/config/common.m
 device-emerald.mk             recovery-файлы и product-настройки
 BoardConfig.mk                ядро/prebuilts, vendor_boot, A/B, super/erofs, AVB, флаги OrangeFox
 vendorsetup.sh                FOX_BUILD_DEVICE=emerald и FOX_*-флаги
-recovery/root/                init.recovery.mt6789.rc, recovery.fstab
+recovery/root/                init.recovery.mt6789.rc, system/etc/recovery.fstab
 local_manifests/emerald.xml   local manifest для дерева fox_16.0
 ```
-
-Часть настроек перенесена из дерева LineageOS 24.0
-(`emerald-lineage/android_device_xiaomi_emerald`, ветка `vendor-v2`): параметры заголовка
-`vendor_boot`, список модулей vendor-ramdisk, `fstab.mt6789`, `init.recovery.mt6789.rc`.
 
 ## Сборка
 
@@ -40,32 +66,22 @@ cp <этот репозиторий>/local_manifests/emerald.xml .repo/local_man
 repo sync -c -j6 --no-clone-bundle --no-tags
 
 export FOX_BUILD_DEVICE=emerald
+# Обязательно: родной vendor_boot установленной прошивки, из которого OrangeFox
+# возьмёт platform vendor_ramdisk и заменит только recovery-фрагмент.
+export FOX_REFERENCE_VENDOR_BOOT_IMAGE=/path/to/stock/vendor_boot.img
+
 source build/envsetup.sh
 lunch twrp_emerald-bp2a-eng
 mka vendorbootimage
 ```
 
-Ожидаемый результат: `out/target/product/emerald/vendor_boot.img` (имя/путь проверить после
-первой сборки; для устройств с recovery в `vendor_boot` цель — `vendorbootimage`, не
-`recoveryimage`).
+Результат: `out/target/product/emerald/vendor_boot.img`
+(= `OrangeFox-R12.0-Unofficial-emerald.img`) и установочный zip.
 
-## Статус
-
-**Каркас, сборкой не проверен.** Известные вопросы, которые предстоит закрыть на VDS и телефоне:
-
-1. Упаковка recovery в `vendor_boot` header v4 (64 МБ) и загрузка vendor-ramdisk с модулями
-   из `emerald-kernel/vendor_ramdisk` (тач `ft3683g`/`gt9916`, дисплей, хранилище).
-2. Fstab/flags для TWRP: current `recovery/root/system/etc/recovery.fstab` — копия стокового
-   `fstab.mt6789`, нужна адаптация под OrangeFox (logical/erofs/super, `/data` с FBE).
-3. FBE-дешифровка на MTK: KeyMint/keymaster, vold/metadata в recovery.
-4. A/B: слоты, флаг `OF_AB_DEVICE_WITH_RECOVERY_PARTITION` намеренно не выставлен (отдельного
-   recovery-раздела нет), проверить переключение слотов и установку zip/OTA.
-5. Подключение `android.hardware.boot-service.default_recovery` / bootctl при необходимости.
-
-## Важно при прошивке
-
-- Загрузчик **никогда не блокировать** — с прошивкой 3.x это кирпич.
-- Прошивать только в **неактивный слот** (`fastboot --set-active` не трогать без необходимости,
-  образ сначала проверять на резервном слоте/после бэкапа).
-- В recovery входить кнопками, не `fastboot reboot recovery`.
-- Перед экспериментами — бэкап рабочего `vendor_boot`/`boot`/`dtbo` и текущей OTA.
+> `FOX_REFERENCE_VENDOR_BOOT_IMAGE` обязателен: без него в `vendor_boot` попадёт
+> recovery-only vendor_ramdisk без first-stage `init`, и обычный Android перестанет
+> загружаться (`VFS: Unable to mount root fs on "/dev/ram"`).
+>
+> Если `OrangeFox_vendor.sh` пишет `Error unpacking ...`, проверьте обработку кода возврата
+> `magiskboot unpack`: для vendor_boot `magiskboot` возвращает `3` (`RETURN_VENDOR`),
+> поэтому проверка должна принимать и `0`, и `3`.
