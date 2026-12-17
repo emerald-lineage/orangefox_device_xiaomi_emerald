@@ -1,0 +1,27 @@
+# Recovery linker configuration (emerald OrangeFox fox_16.0).
+# Same as the stock recovery config (only /system/bin -> recovery namespace) plus a vendor
+# namespace for /vendor/bin so the MITEE HAL binaries carried in the ramdisk load the stock
+# vendor libraries from /vendor/lib64 (ramdisk) before the AOSP platform copies in /system/lib64.
+dir.recovery = /system/bin
+dir.vendor = /vendor/bin
+
+[recovery]
+namespace.default.isolated = false
+namespace.default.search.paths = /system/${LIB}
+namespace.default.asan.search.paths = /data/asan/system/${LIB}
+namespace.default.asan.search.paths += /system/${LIB}
+namespace.default.hwasan.search.paths = /system/${LIB}/hwasan
+namespace.default.hwasan.search.paths += /system/${LIB}
+
+[vendor]
+namespace.default.isolated = false
+namespace.default.search.paths = /vendor/${LIB}
+namespace.default.search.paths += /system/${LIB}
+namespace.default.permitted.paths = /vendor/${LIB}
+namespace.default.permitted.paths += /vendor/${LIB}/hw
+namespace.default.permitted.paths += /system/${LIB}
+namespace.default.permitted.paths += /system/${LIB}/hw
+namespace.default.asan.search.paths = /data/asan/vendor/${LIB}
+namespace.default.asan.search.paths += /vendor/${LIB}
+namespace.default.hwasan.search.paths = /vendor/${LIB}/hwasan
+namespace.default.hwasan.search.paths += /vendor/${LIB}

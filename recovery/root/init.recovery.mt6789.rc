@@ -1,8 +1,67 @@
+# emerald (MT6789) OrangeFox fox_16.0 recovery init.
 # USB setup from the stock 305 recovery ramdisk (init.recovery.mt6789.rc). Not taken from it:
 # "start adbd" on non-debuggable builds and mtk_plpath_utils (not in our ramdisk; LineageOS
 # create_pl_dev.recovery creates the preloader links instead).
+#
+# Decryption stack: stock MITEE userspace (tee-supplicant, KeyMint 4.0 AIDL service, AIDL
+# gatekeeper service, TAs) carried in the ramdisk under /system and /vendor/mitee/ta, because
+# /vendor is not mounted during recovery startup. Services run as root in the permissive
+# recovery domain (same approach as the S666LN fox_16.0 reference).
 
 on init
     setprop sys.usb.configfs 1
     setprop sys.usb.controller "musb-hdrc"
     setprop sys.usb.ffs.aio_compat 0
+
+on post-fs
+    # TEE clients need persist (tee-supplicant sfs data, TA state) rw.
+    wait /dev/block/by-name/persist 5
+    mkdir /mnt/vendor/persist 0771 root root
+    mount ext4 /dev/block/by-name/persist /mnt/vendor/persist rw nosuid nodev noatime
+    # Adopt the installed ROM's KeyMint identity (release + both patch levels) from the
+    # persist cache before KeyMint starts; the late authoritative read runs from
+    # /system/bin/beforemodules.sh (after super is mapped, before Decrypt_Data).
+    exec u:r:recovery:s0 root root -- /system/bin/sh /system/bin/sync-rom-spl.sh early
+    start tee-supplicant
+    exec u:r:recovery:s0 root root -- /system/bin/sh -c "sleep 0.3"
+    start vendor.keymint-mitee
+    start vendor.gatekeeper-mitee
+    start vendor.boot-hal
+
+service tee-supplicant /system/bin/tee-supplicant
+    user root
+    group root system
+    seclabel u:r:recovery:s0
+    disabled
+
+# MITEE HAL binaries must live under /vendor/bin: the kernel TEE driver (mitee.ko,
+# optee_open_session) only accepts executables whose path is under /vendor/bin, /odm/bin
+# or /apex/com.google.android.widevine/bin/hw; elsewhere it logs "auth_ca_name error"
+# and fails TEEC_OpenSession with -EINVAL.
+service vendor.keymint-mitee /vendor/bin/hw/android.hardware.security.keymint@4.0-service.mitee
+    interface aidl android.hardware.security.keymint.IKeyMintDevice/default
+    interface aidl android.hardware.security.keymint.IRemotelyProvisionedComponent/default
+    interface aidl android.hardware.security.secureclock.ISecureClock/default
+    interface aidl android.hardware.security.sharedsecret.ISharedSecret/default
+    user root
+    group root system
+    seclabel u:r:recovery:s0
+    disabled
+
+service vendor.gatekeeper-mitee /vendor/bin/hw/android.hardware.gatekeeper-service.mitee
+    interface aidl android.hardware.gatekeeper.IGatekeeper/default
+    user root
+    group root system
+    seclabel u:r:recovery:s0
+    disabled
+
+# Stock MTK boot control HAL (AIDL android.hardware.boot.IBootControl/default). TWRP's
+# Set_Active_Slot uses BootControlClient::WaitForService(); without this service the A/B
+# slot menu silently does nothing. Binary + libs are carried in the ramdisk (same approach
+# as the MITEE stack) because /vendor is not mounted during recovery startup.
+service vendor.boot-hal /vendor/bin/hw/android.hardware.boot-service.mtk
+    interface aidl android.hardware.boot.IBootControl/default
+    user root
+    group root system
+    seclabel u:r:recovery:s0
+    disabled

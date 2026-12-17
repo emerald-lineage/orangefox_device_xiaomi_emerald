@@ -173,10 +173,27 @@ TW_USE_LEGACY_BATTERY_SERVICES := true
 # adds the MTP function (ffs.mtp) and the mtp,adb composition (no f_mtp in kernel).
 TW_EXCLUDE_DEFAULT_USB_INIT := true
 TW_HAS_MTP := true
+# Decryption: FBE v2 + metadata encryption via the stock MITEE KeyMint 4.0 / gatekeeper stack
+TW_INCLUDE_CRYPTO := true
+TW_INCLUDE_CRYPTO_FBE := true
+TW_INCLUDE_FBE_METADATA_DECRYPT := true
+TW_USE_FSCRYPT_POLICY := 2
+# recovery + libtar + fscryptpolicyget link libsysutils, but the build only compiles it into
+# system/lib64 and never copies it into the recovery ramdisk. Without it linker fails and
+# /system/bin/recovery exits with status 1 in 14 ms (builds 10/11, 2026-12-17).
+TARGET_RECOVERY_DEVICE_MODULES += libsysutils
+RECOVERY_LIBRARY_SOURCE_FILES += $(TARGET_OUT_SHARED_LIBRARIES)/libsysutils.so
+# Non-empty TW_LOAD_VENDOR_MODULES is required to compile/enable KernelModuleLoader: it runs
+# /system/bin/beforemodules.sh synchronously before Decrypt_Data (SPL sync + KeyMint restart).
+# All modules are already loaded by first-stage init; haptic.ko is deduped from /proc/modules.
+TW_LOAD_VENDOR_MODULES := "haptic.ko flashlight.ko flashlights-mt6789.ko"
 TW_INCLUDE_NTFS_3G := true
 TW_INCLUDE_F2FS := true
 TW_EXCLUDE_APEX := true
 TW_NO_SCREEN_BLANK := true
+# Flashlight: stock MTK flashlight.ko/flashlights-mt6789.ko loaded via TW_LOAD_VENDOR_MODULES;
+# gui/action.cpp drives /dev/flashlight directly.
+OF_FLASHLIGHT_ENABLE := 1
 
 # 1220x2712 panel; values below are initial and may need tuning on device
 OF_SCREEN_H := 2712

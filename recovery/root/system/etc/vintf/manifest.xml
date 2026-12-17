@@ -1,0 +1,22 @@
+<!--
+    Framework VINTF manifest for emerald OrangeFox recovery (recovery-only).
+
+    fox_16.0's recovery ships only a framework fragment
+    (system/etc/vintf/manifest/android.system.keystore2-service.xml) and no main
+    framework manifest. libvintf drops framework fragments without a main
+    framework manifest, and hwservicemanager disables itself when
+    android.hidl.manager has no declared transport. These two HIDL entries are
+    the ones AOSP's framework manifest declares for them.
+-->
+<manifest version="4.0" type="framework">
+    <hal format="hidl">
+        <name>android.hidl.manager</name>
+        <transport>hwbinder</transport>
+        <fqname>@1.2::IServiceManager/default</fqname>
+    </hal>
+    <hal format="hidl">
+        <name>android.hidl.token</name>
+        <transport>hwbinder</transport>
+        <fqname>@1.0::ITokenManager/default</fqname>
+    </hal>
+</manifest>

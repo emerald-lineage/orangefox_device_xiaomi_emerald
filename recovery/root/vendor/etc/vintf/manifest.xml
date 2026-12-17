@@ -1,0 +1,31 @@
+<!--
+    Device VINTF manifest for emerald OrangeFox recovery (recovery-only).
+
+    /vendor is NOT mounted during recovery startup (the recovery binary mounts it
+    briefly for the SPL sync and unmounts it before Decrypt_Data), so this ramdisk
+    file is the device manifest that servicemanager/keystore2/vold read.
+    Declares the stock MITEE KeyMint 4.0 + AIDL gatekeeper stack carried in the
+    ramdisk so they may register with servicemanager.
+-->
+<manifest version="4.0" type="device">
+    <hal format="aidl">
+        <name>android.hardware.security.keymint</name>
+        <fqname>IKeyMintDevice/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>android.hardware.security.keymint</name>
+        <fqname>IRemotelyProvisionedComponent/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>android.hardware.security.secureclock</name>
+        <fqname>ISecureClock/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>android.hardware.security.sharedsecret</name>
+        <fqname>ISharedSecret/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>android.hardware.gatekeeper</name>
+        <fqname>IGatekeeper/default</fqname>
+    </hal>
+</manifest>
