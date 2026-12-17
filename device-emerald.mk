@@ -7,6 +7,13 @@
 
 DEVICE_PATH := device/xiaomi/emerald
 
+# Inherit from common AOSP config (as the reference OrangeFox fox_16.0 device tree does):
+# base_vendor.mk brings the recovery module, init_second_stage.recovery, shell utilities, etc.
+$(call inherit-product, $(SRC_TARGET_DIR)/product/base.mk)
+$(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit_only.mk)
+$(call inherit-product, $(SRC_TARGET_DIR)/product/emulated_storage.mk)
+$(call inherit-product, $(SRC_TARGET_DIR)/product/developer_gsi_keys.mk)
+
 PRODUCT_SOONG_NAMESPACES += $(DEVICE_PATH)
 
 # Recovery root files: USB setup from the stock 305 recovery ramdisk (same file as in the
