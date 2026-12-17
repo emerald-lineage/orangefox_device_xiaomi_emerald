@@ -16,6 +16,11 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/developer_gsi_keys.mk)
 
 PRODUCT_SOONG_NAMESPACES += $(DEVICE_PATH)
 
+# The prebuilt magiskboot (OrangeFox fox_16.0) is aligned to 4K pages, while the default
+# Android 16 arm64 check expects 16K-aligned ELF segments. The device uses 4K pages
+# (BOARD_KERNEL_PAGESIZE := 4096), so skip the check for prebuilts.
+PRODUCT_CHECK_PREBUILT_MAX_PAGE_SIZE := false
+
 # Recovery root files: USB setup from the stock 305 recovery ramdisk (same file as in the
 # LineageOS 24.0 device tree). TARGET_COPY_OUT_RECOVERY installs into the recovery ramdisk root.
 PRODUCT_COPY_FILES += \
