@@ -195,8 +195,9 @@ TW_NO_SCREEN_BLANK := true
 # gui/action.cpp drives /dev/flashlight directly.
 OF_FLASHLIGHT_ENABLE := 1
 
-# 1220x2712 panel; values below are initial and may need tuning on device
-OF_SCREEN_H := 2712
+# 1080x2400 panel (matches actual fb; OF_SCREEN_H must equal the real height or the
+# theme is scaled non-uniformly vertically and icons look squashed)
+OF_SCREEN_H := 2400
 OF_STATUS_H := 96
 OF_STATUS_INDENT_LEFT := 48
 OF_STATUS_INDENT_RIGHT := 48

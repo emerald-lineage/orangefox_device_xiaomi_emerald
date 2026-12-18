@@ -1,5 +1,26 @@
 # OrangeFox/TWRP flags for emerald (MT6789, UFS storage).
-# Mount points/partitions come from recovery.fstab (AOSP v2 format); this file adds
-# the removable storage as v1 entries so it appears as a normal storage in the UI.
+# Mount points/partitions come from recovery.fstab (AOSP v2 format); this file overrides
+# TWRP backup/wipe visibility and adds the removable storage as v1 entries.
 # microSD host is 11240000.mmc -> mmcblk0 (UFS disks are sda/sdb).
 /external_sd auto /dev/block/mmcblk0p1 /dev/block/mmcblk0 flags=display="MicroSD";storage;wipeingui;removable
+
+# Boot images (active slot)
+/boot emmc /dev/block/by-name/boot flags=slotselect;display="Boot";backup=1;flashimg=1
+/vendor_boot emmc /dev/block/by-name/vendor_boot flags=slotselect;display="Vendor Boot";backup=1;flashimg=1
+/dtbo emmc /dev/block/by-name/dtbo flags=slotselect;display="DTBO";backup=1;flashimg=1
+/vbmeta emmc /dev/block/by-name/vbmeta flags=slotselect;display="VBMeta";backup=1;flashimg=1
+/vbmeta_system emmc /dev/block/by-name/vbmeta_system flags=slotselect;display="VBMeta System";backup=1;flashimg=1
+/vbmeta_vendor emmc /dev/block/by-name/vbmeta_vendor flags=slotselect;display="VBMeta Vendor";backup=1;flashimg=1
+/md1img emmc /dev/block/by-name/md1img flags=slotselect;display="Modem";backup=1;flashimg=1
+/nvram emmc /dev/block/by-name/nvram flags=display="NVRAM";backup=1
+
+# emerald has no init_boot partition (by-name has no init_boot*); keep it out of the UI
+/init_boot emmc /dev/block/by-name/init_boot flags=backup=0;flashimg=0;wipeingui=0
+
+# Calibration / persistent partitions: backup only, never wipe/format
+/mnt/vendor/protect_f ext4 /dev/block/by-name/protect1 flags=display="Protect_F";backup=1;wipeingui=0;canbewiped=0
+/mnt/vendor/protect_s ext4 /dev/block/by-name/protect2 flags=display="Protect_S";backup=1;wipeingui=0;canbewiped=0
+/mnt/vendor/nvdata ext4 /dev/block/by-name/nvdata flags=display="NVDATA";backup=1;wipeingui=0;canbewiped=0
+/mnt/vendor/nvcfg ext4 /dev/block/by-name/nvcfg flags=display="NVCFG";backup=1;wipeingui=0;canbewiped=0
+/mnt/vendor/persist ext4 /dev/block/by-name/persist flags=display="Persist";backup=1;wipeingui=0;canbewiped=0
+/metadata ext4 /dev/block/by-name/metadata flags=display="Metadata";wipeingui=0;canbewiped=0
