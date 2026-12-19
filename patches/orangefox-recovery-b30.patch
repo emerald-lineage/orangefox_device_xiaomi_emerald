@@ -1,0 +1,467 @@
+diff --git a/gui/action.cpp b/gui/action.cpp
+index bd5da25..bcae607 100644
+--- a/gui/action.cpp
++++ b/gui/action.cpp
+@@ -2623,6 +2623,32 @@ int GUIAction::flashlightImpl(std::string arg __unused)
+ 		DataManager::GetValue("of_fl_path_2", path_two);
+ 		DataManager::GetValue("of_flash_on", fl_used);
+ 		
++		if (TWFunc::Path_Exists("/dev/flashlight")) {
++			// emerald / MTK flashlight_core: ioctl interface; default device type=1, ct=1.
++			// SET_DUTY level 12 selects torch mode (420 mA), SET_ONOFF toggles the LED.
++			int fd = open("/dev/flashlight", O_RDWR | O_CLOEXEC);
++			if (fd >= 0) {
++				int fl_arg[3] = {1, 1, 12};
++				bool turn_on = (fl_used != "1");
++				int rc;
++				if (turn_on) {
++					ioctl(fd, 0x8004536e, fl_arg); // FLASH_IOC_SET_DUTY
++					fl_arg[2] = 1;
++					rc = ioctl(fd, 0x80045373, fl_arg); // FLASH_IOC_SET_ONOFF
++				} else {
++					fl_arg[2] = 0;
++					rc = ioctl(fd, 0x80045373, fl_arg);
++				}
++				close(fd);
++				if (rc == 0) {
++					DataManager::SetValue("of_flash_on", turn_on ? "1" : "0");
++					return 0;
++				}
++			}
++			gui_print_color("warning", "Flashlight ioctl failed!\n");
++			return 0;
++		}
++
+ 		if (path_one.empty() && path_two.empty()) {
+ 			// maintainer not set flash paths
+ 			if (TWFunc::Path_Exists("/sys/class/leds/flashlight/brightness")) {
+diff --git a/minuitwrp/events.cpp b/minuitwrp/events.cpp
+index c635884..f83b35f 100644
+--- a/minuitwrp/events.cpp
++++ b/minuitwrp/events.cpp
+@@ -27,9 +27,8 @@
+ #include <stdio.h>
+ #include <string.h>
+ #include <fstream>
+-#ifdef USE_QTI_AIDL_HAPTICS_FIX_OFF
++#include <atomic>
+ #include <thread>
+-#endif
+ 
+ #ifdef USE_QTI_HAPTICS
+ #include <android/hardware/vibrator/1.2/IVibrator.h>
+@@ -64,6 +63,11 @@ static std::atomic_int vib_on_count = 0;
+ #define LEDS_HAPTICS_DURATION_FILE	"/sys/class/leds/vibrator/duration"
+ #define LEDS_HAPTICS_ACTIVATE_FILE	"/sys/class/leds/vibrator/activate"
+ 
++/* emerald (MT6789, awinic aw8622x): the driver exposes a LED-class vibrator
++ * with an amplitude brightness node and no timed_output interface.  Emulate
++ * the timed vibrator: set brightness, switch it back to 0 after timeout_ms. */
++#define AWINIC_VIBRATOR_BRIGHTNESS_FILE	"/sys/class/leds/awinic_vibrator/brightness"
++
+ #ifndef SYN_REPORT
+ #define SYN_REPORT          0x00
+ #endif
+@@ -147,12 +151,31 @@ int write_to_file(const std::string& fn, const std::string& line) {
+ 
+ #ifndef TW_NO_HAPTICS
+ #ifndef TW_HAPTICS_TSPDRV
++static std::atomic_int awinic_vibrator_generation{0};
++
++static void awinic_vibrate_timed(int timeout_ms)
++{
++    int generation = awinic_vibrator_generation.fetch_add(1) + 1;
++    if (write_to_file(AWINIC_VIBRATOR_BRIGHTNESS_FILE, "255") != 0)
++        return;
++    std::thread([timeout_ms, generation]() {
++        usleep(timeout_ms * 1000);
++        if (awinic_vibrator_generation.load() == generation)
++            write_to_file(AWINIC_VIBRATOR_BRIGHTNESS_FILE, "0");
++    }).detach();
++}
++
+ int vibrate(int timeout_ms)
+ {
+     if (timeout_ms > 10000) timeout_ms = 1000;
+     char tout[6];
+     sprintf(tout, "%i", timeout_ms);
+ 
++    if (std::ifstream(AWINIC_VIBRATOR_BRIGHTNESS_FILE).good()) {
++        awinic_vibrate_timed(timeout_ms);
++        return 0;
++    }
++
+ #ifdef USE_QTI_HAPTICS
+     android::sp<android::hardware::vibrator::V1_2::IVibrator> vib = android::hardware::vibrator::V1_2::IVibrator::getService();
+     if (vib != nullptr) {
+diff --git a/partition.cpp b/partition.cpp
+index 1914cf4..0848868 100644
+--- a/partition.cpp
++++ b/partition.cpp
+@@ -473,7 +473,13 @@ bool TWPartition::Process_Fstab_Line(const char *fstab_line, bool Display_Error,
+ 	} else if (Is_File_System(Fstab_File_System)) {
+ 		Find_Actual_Block_Device();
+ 		Setup_File_System(Display_Error);
+-		Backup_Name = Display_Name = Mount_Point.substr(1, Mount_Point.size() - 1);
++		{
++			string Default_Name = Mount_Point.substr(1, Mount_Point.size() - 1);
++			size_t Name_Slash = Default_Name.find_last_of('/');
++			if (Name_Slash != string::npos)
++				Default_Name = Default_Name.substr(Name_Slash + 1);
++			Backup_Name = Display_Name = Default_Name;
++		}
+ 		if (Mount_Point == "/" || Mount_Point == "/system" || Mount_Point == "/system_root") {
+ 			Mount_Point = PartitionManager.Get_Android_Root_Path();
+ 			Backup_Path = Mount_Point;
+@@ -1814,6 +1820,16 @@ bool TWPartition::UnMount(bool Display_Error, int flags) {
+ 		if (Is_Storage && MTP_Storage_ID > 0)
+ 			PartitionManager.Remove_MTP_Storage(MTP_Storage_ID);
+ 
++		if (Mount_Point == "/mnt/vendor/persist") {
++			char svc_state[PROPERTY_VALUE_MAX];
++			property_get("init.svc.tee-supplicant", svc_state, "");
++			if (strcmp(svc_state, "running") == 0) {
++				LOGINFO("Stopping tee-supplicant to release persist\n");
++				property_set("ctl.stop", "tee-supplicant");
++				usleep(300000);
++			}
++		}
++
+ 		if (!Symlink_Mount_Point.empty())
+ 			umount2(Symlink_Mount_Point.c_str(), flags);
+ 
+@@ -3390,6 +3406,62 @@ bool TWPartition::Find_Wildcard_Block_Devices(const string& Device) {
+ }
+ 
+ void TWPartition::Find_Actual_Block_Device(void) {
++	if (Mount_Point == "/usb_otg" && Wildcard_Block_Device && !Is_Adopted_Storage && !Primary_Block_Device.empty()) {
++		// emerald: USB OTG sticks may contain several partitions (including
++		// non-mountable iso9660 ones). Mount the largest partition with a
++		// supported filesystem directly at /usb_otg instead of splitting the
++		// disk into /usb_otg-1, /usb_otg-2 storage subpartitions.
++		string Node = TWFunc::Get_Filename(Primary_Block_Device);
++		while (Node.size() > 0 && Node[Node.size() - 1] >= '0' && Node[Node.size() - 1] <= '9'
++		       && TWFunc::Path_Exists("/sys/class/block/" + Node + "/partition"))
++			Node.erase(Node.size() - 1);
++		auto fs_supported = [&](const string& Dev) -> bool {
++			blkid_probe pr = blkid_new_probe_from_filename(Dev.c_str());
++			if (!pr)
++				return false;
++			bool ok = false;
++			if (blkid_do_fullprobe(pr) == 0) {
++				const char* type = NULL;
++				if (blkid_probe_lookup_value(pr, "TYPE", &type, NULL) == 0 && type != NULL)
++					ok = Is_File_System(type);
++			}
++			blkid_free_probe(pr);
++			return ok;
++		};
++		string FirstCandidate;
++		string Chosen;
++		unsigned long long ChosenSectors = 0;
++		for (int i = 1; i <= 32; i++) {
++			string Candidate = "/dev/block/" + Node + std::to_string(i);
++			if (!TWFunc::Path_Exists(Candidate))
++				Candidate = "/dev/block/" + Node + "p" + std::to_string(i);
++			if (!TWFunc::Path_Exists(Candidate))
++				continue;
++			if (FirstCandidate.empty())
++				FirstCandidate = Candidate;
++			if (!fs_supported(Candidate))
++				continue;
++			unsigned long long Sectors = 0;
++			FILE* f = fopen(("/sys/class/block/" + TWFunc::Get_Filename(Candidate) + "/size").c_str(), "r");
++			if (f) {
++				if (fscanf(f, "%llu", &Sectors) != 1)
++					Sectors = 0;
++				fclose(f);
++			}
++			if (Chosen.empty() || Sectors > ChosenSectors) {
++				Chosen = Candidate;
++				ChosenSectors = Sectors;
++			}
++		}
++		if (Chosen.empty())
++			Chosen = FirstCandidate.empty() ? Primary_Block_Device : FirstCandidate;
++		Primary_Block_Device = Chosen;
++		Alternate_Block_Device = Chosen;
++		Actual_Block_Device = Chosen;
++		Is_Present = true;
++		Can_Be_Mounted = true;
++		return;
++	}
+ 	if (!Sysfs_Entry.empty() && Primary_Block_Device.empty() && Decrypted_Block_Device.empty()) {
+ 		/* Sysfs_Entry.empty() indicates if this is a sysfs entry that begins with /device/
+ 		 * If we have a syfs entry then we are looking for this device from a uevent add.
+diff --git a/partitionmanager.cpp b/partitionmanager.cpp
+index b6d2a86..3d51d96 100755
+--- a/partitionmanager.cpp
++++ b/partitionmanager.cpp
+@@ -454,7 +454,7 @@ parse:
+ 			fstab_line[line_size] = '\n';
+ 
+ 		TWPartition* partition = new TWPartition();
+-		if (partition->Process_Fstab_Line(fstab_line, Display_Error, parse_userdata ? NULL : &twrp_flags)) {
++		if (partition->Process_Fstab_Line(fstab_line, Display_Error, &twrp_flags)) {
+ 			if (partition->Mount_Point == "/data") data = partition;
+ 			if (partition->Mount_Point == "/metadata") meta = partition;
+ 			if (partition->Is_Super && !Prepare_Super_Volume(partition)) {
+@@ -920,11 +920,27 @@ void TWPartitionManager::Output_Partition(TWPartition* Part) {
+ 	printf("\n");
+ }
+ 
++string TWPartitionManager::Resolve_Partition_Path(const string& Path) {
++	// Resolve exact mount points first: nested mount points such as
++	// /mnt/vendor/nvdata and /mnt/vendor/persist would otherwise be truncated
++	// to /mnt by TWFunc::Get_Root_Path().
++	string Exact_Path = Path;
++	if (Exact_Path.empty() || Exact_Path[0] != '/')
++		Exact_Path = "/" + Exact_Path;
++	while (Exact_Path.size() > 1 && Exact_Path.back() == '/')
++		Exact_Path.pop_back();
++	for (std::vector<TWPartition*>::const_iterator iter = Partitions.begin(); iter != Partitions.end(); iter++) {
++		if ((*iter)->Mount_Point == Exact_Path || (!(*iter)->Symlink_Mount_Point.empty() && (*iter)->Symlink_Mount_Point == Exact_Path))
++			return Exact_Path;
++	}
++	return TWFunc::Get_Root_Path(Path);
++}
++
+ int TWPartitionManager::Mount_By_Path(string Path, bool Display_Error) {
+ 	std::vector<TWPartition*>::iterator iter;
+ 	int ret = false;
+ 	bool found = false;
+-	string Local_Path = TWFunc::Get_Root_Path(Path);
++	string Local_Path = Resolve_Partition_Path(Path);
+ 	
+ 
+ 	if (Local_Path == "/tmp" || Local_Path == "/")
+@@ -959,7 +975,7 @@ int TWPartitionManager::UnMount_By_Path(string Path, bool Display_Error, int fla
+ 	std::vector<TWPartition*>::iterator iter;
+ 	int ret = false;
+ 	bool found = false;
+-	string Local_Path = TWFunc::Get_Root_Path(Path);
++	string Local_Path = Resolve_Partition_Path(Path);
+ 	
+ 
+   	#ifdef OF_DEVICE_WITHOUT_PERSIST
+@@ -1014,6 +1030,15 @@ int TWPartitionManager::Mount_Settings_Storage(bool Display_Error) {
+ 
+ TWPartition* TWPartitionManager::Find_Partition_By_Path(const string& Path) {
+ 	std::vector<TWPartition*>::iterator iter;
++	// Match exact mount points first, including nested ones such as
++	// /mnt/vendor/nvdata (Get_Root_Path would truncate those to /mnt).
++	string Exact_Path = Path;
++	if (Exact_Path.empty() || Exact_Path[0] != '/')
++		Exact_Path = "/" + Exact_Path;
++	for (iter = Partitions.begin(); iter != Partitions.end(); iter++) {
++		if ((*iter)->Mount_Point == Exact_Path || (!(*iter)->Symlink_Mount_Point.empty() && (*iter)->Symlink_Mount_Point == Exact_Path))
++			return (*iter);
++	}
+ 	string Local_Path = TWFunc::Get_Root_Path(Path);
+ 
+   	#ifdef OF_DEVICE_WITHOUT_PERSIST
+@@ -1623,6 +1648,8 @@ int TWPartitionManager::Run_Restore(const string& Restore_Name) {
+ 	UnMount_By_Path(Get_Android_Root_Path(), false);
+ 	Update_System_Details();
+ 	UnMount_Main_Partitions();
++	// Restore of persist stops tee-supplicant to release /mnt/vendor/persist; bring it back.
++	property_set("ctl.start", "tee-supplicant");
+ 	time(&rStop);
+ 	gui_msg(Msg(msg::kHighlight, "restore_completed=[RESTORE COMPLETED IN {1} SECONDS]")((int)difftime(rStop,rStart)));
+ 	TWPartition* Decrypt_Data = Find_Partition_By_Path("/data");
+@@ -1724,6 +1751,16 @@ void TWPartitionManager::Set_Restore_Files(string Restore_Name) {
+ 			if (extnlength == 6 && strncmp(extn, "win000", 6) != 0) continue;
+ 
+ 			TWPartition* Part = Find_Partition_By_Path(label);
++			if (Part == NULL) {
++				// Nested mount points (/mnt/vendor/nvdata etc.) are backed up
++				// under their short Backup_Name, not their mount path.
++				for (std::vector<TWPartition*>::iterator iter = Partitions.begin(); iter != Partitions.end(); iter++) {
++					if ((*iter)->Backup_Name == label) {
++						Part = *iter;
++						break;
++					}
++				}
++			}
+ 			if (Part == NULL)
+ 			{
+ 				gui_msg(Msg(msg::kError, "unable_locate_part_backup_name=Unable to locate partition by backup name: '{1}'")(label));
+@@ -1761,7 +1798,7 @@ int TWPartitionManager::Wipe_By_Path(string Path) {
+ 	std::vector < TWPartition * >::iterator iter1;
+ 	int ret = false;
+ 	bool found = false;
+-	string Local_Path = TWFunc::Get_Root_Path(Path);
++	string Local_Path = Resolve_Partition_Path(Path);
+ 
+ 	if (Local_Path == "/system")
+ 		Local_Path = Get_Android_Root_Path();
+@@ -1806,7 +1843,7 @@ int TWPartitionManager::Wipe_By_Path(string Path, string New_File_System) {
+ 	std::vector<TWPartition*>::iterator iter;
+ 	int ret = false;
+ 	bool found = false;
+-	string Local_Path = TWFunc::Get_Root_Path(Path);
++	string Local_Path = Resolve_Partition_Path(Path);
+ 
+ 	// Iterate through all partitions
+ 	for (iter = Partitions.begin(); iter != Partitions.end(); iter++) {
+@@ -2030,7 +2067,7 @@ int TWPartitionManager::Repair_By_Path(string Path, bool Display_Error) {
+ 	std::vector<TWPartition*>::iterator iter;
+ 	int ret = false;
+ 	bool found = false;
+-	string Local_Path = TWFunc::Get_Root_Path(Path);
++	string Local_Path = Resolve_Partition_Path(Path);
+ 
+ 	if (Local_Path == "/tmp" || Local_Path == "/")
+ 		return true;
+@@ -2058,7 +2095,7 @@ int TWPartitionManager::Resize_By_Path(string Path, bool Display_Error) {
+ 	std::vector<TWPartition*>::iterator iter;
+ 	int ret = false;
+ 	bool found = false;
+-	string Local_Path = TWFunc::Get_Root_Path(Path);
++	string Local_Path = Resolve_Partition_Path(Path);
+ 
+ 	if (Local_Path == "/tmp" || Local_Path == "/")
+ 		return true;
+@@ -3676,7 +3713,7 @@ bool TWPartitionManager::Decrypt_Adopted()
+ 
+ void TWPartitionManager::Remove_Partition_By_Path(string Path) {
+ 	std::vector<TWPartition*>::iterator iter;
+-	string Local_Path = TWFunc::Get_Root_Path(Path);
++	string Local_Path = Resolve_Partition_Path(Path);
+ 
+ 	for (iter = Partitions.begin(); iter != Partitions.end(); iter++) {
+ 		if ((*iter)->Mount_Point == Local_Path || (!(*iter)->Symlink_Mount_Point.empty() && (*iter)->Symlink_Mount_Point == Local_Path)) {
+@@ -4928,6 +4965,9 @@ void TWPartitionManager::Check_UsbOtg_Status() {
+ 	if (usbotg && !usbotg->Primary_Block_Device.empty()) {
+ 		usbotg_prim = usbotg->Primary_Block_Device;
+ 		usbotg_alt = usbotg->Alternate_Block_Device;
++	} else if (usbotg && usbotg_mounted) {
++		// USB OTG was unplugged: unmount even though the block device is gone
++		goto unmount;
+ 	} else return;
+ 
+ 	if (TWFunc::Path_Exists(usbotg_prim) || (!usbotg_alt.empty() && TWFunc::Path_Exists(usbotg_alt))) {
+diff --git a/partitions.hpp b/partitions.hpp
+index ea1f80b..5ff3dc5 100644
+--- a/partitions.hpp
++++ b/partitions.hpp
+@@ -350,6 +350,7 @@ public:
+ 	void Decrypt_Data();							  // Decrypt Data if enabled
+ 	void Output_Partition_Logging();                                          // Outputs partition information to the log
+ 	void Output_Partition(TWPartition* Part);                                 // Outputs partition details to the log
++	string Resolve_Partition_Path(const string& Path);                         // Resolves exact/nested mount points before Get_Root_Path
+ 	int Mount_By_Path(string Path, bool Display_Error);                       // Mounts partition based on path (e.g. /system)
+ 	int UnMount_By_Path(string Path, bool Display_Error, int flags = 0);      // Unmounts partition based on path
+ 	int Is_Mounted_By_Path(string Path);                                      // Checks if partition is mounted based on path
+diff --git a/twrpTar.cpp b/twrpTar.cpp
+index 9527b69..1fec24e 100755
+--- a/twrpTar.cpp
++++ b/twrpTar.cpp
+@@ -288,6 +288,7 @@ int twrpTar::createTarFork(pid_t *tar_fork_pid) {
+ 
+ 			if (userdata_encryption) {
+ 				// Create a backup of unencrypted data
++				reg.setdir(tardir);
+ 				reg.setfn(tarfn);
+ 				reg.ItemList = &RegularList;
+ 				reg.thread_id = 0;
+@@ -408,6 +409,7 @@ int twrpTar::createTarFork(pid_t *tar_fork_pid) {
+ 			}
+ 			file_count = (unsigned long long)(ret);
+ 			// Create a backup
++			reg.setdir(tardir);
+ 			reg.setfn(tarfn);
+ 			reg.ItemList = &FileList;
+ 			reg.thread_id = 0;
+@@ -539,6 +541,7 @@ int twrpTar::extractTarFork() {
+ 				}
+ 				if (TWFunc::Get_File_Type(tarfn) != 2) {
+ 					LOGINFO("First tar file '%s' not encrypted\n", tarfn.c_str());
++					tars[0].setdir(tardir);
+ 					tars[0].basefn = basefn;
+ 					tars[0].thread_id = 0;
+ 					tars[0].progress_pipe_fd = progress_pipe_fd;
+@@ -580,6 +583,7 @@ int twrpTar::extractTarFork() {
+ 					sprintf(actual_filename, temp.c_str(), i, 0);
+ 					if (TWFunc::Path_Exists(actual_filename)) {
+ 						thread_count++;
++						tars[i].setdir(tardir);
+ 						tars[i].basefn = basefn;
+ 						tars[i].setpassword(password);
+ 						tars[i].thread_id = i;
+@@ -1311,6 +1315,22 @@ int twrpTar::openTar() {
+ }
+ 
+ string twrpTar::Strip_Root_Dir(string Path) {
++	// Strip the full mount/backup root (tardir), not just the first path component:
++	// partitions mounted below /mnt/vendor/<name> must not end up as /vendor/<name>/...
++	// entries inside the backup archive (build21-24 bug, broke NVDATA/Protect restore).
++	string root = tardir;
++	while (root.size() > 1 && root.back() == '/')
++		root.pop_back();
++	if (root.empty())
++		root = "/";
++	if (root != "/" && Path.compare(0, root.size(), root) == 0 &&
++	    (Path.size() == root.size() || Path[root.size()] == '/')) {
++		string stripped = Path.substr(root.size());
++		if (stripped.empty())
++			stripped = "/";
++		return stripped;
++	}
++
+ 	string temp;
+ 	size_t slash;
+ 
+diff --git a/twrpinstall/installcommand.cpp b/twrpinstall/installcommand.cpp
+index 0fff18b..5b8594f 100755
+--- a/twrpinstall/installcommand.cpp
++++ b/twrpinstall/installcommand.cpp
+@@ -16,7 +16,10 @@
+  * limitations under the License.
+  */
+ 
++#include <errno.h>
+ #include <stdlib.h>
++#include <string.h>
++#include <sys/stat.h>
+ #include <string>
+ #include <vector>
+ 
+@@ -32,6 +35,7 @@
+ #include "common.h"
+ #include "twcommon.h"
+ #include "installcommand.h"
++#include "partitions.hpp"
+ #include <ziparchive/zip_archive.h>
+ #include "twinstall/install.h"
+ 
+@@ -249,6 +253,29 @@ abupdate_binary_command(const char* path, int retry_count __unused,
+     }
+     // long payload_offset = Zip->GetEntryOffset(AB_OTA_PAYLOAD);
+     long payload_offset = ab_ota_payload_entry.offset;
++
++    // Virtual A/B snapshots are stored in /data/gsi/ota. Without a mounted /data
++    // update_engine falls back to direct overwrite of the active slot, which is
++    // unsafe on Virtual A/B devices (shared extents) and can leave the phone
++    // unbootable. Refuse the update instead, and create the snapshot directory
++    // when /data is mounted but fresh/decrypted data has no /data/gsi/ota yet.
++    if (!PartitionManager.Is_Mounted_By_Path("/data")) {
++        printf("/data is not mounted; Virtual A/B snapshots are impossible. Aborting update.\n");
++        LOGERR("AB update aborted: /data is not mounted\n");
++        return INSTALL_ERROR;
++    }
++    struct stat st;
++    if (stat("/data/gsi", &st) != 0 && mkdir("/data/gsi", 0700) != 0 && errno != EEXIST) {
++        printf("Failed to create /data/gsi: %s\n", strerror(errno));
++        LOGERR("AB update aborted: cannot create /data/gsi: %s\n", strerror(errno));
++        return INSTALL_ERROR;
++    }
++    if (stat("/data/gsi/ota", &st) != 0 && mkdir("/data/gsi/ota", 0700) != 0 && errno != EEXIST) {
++        printf("Failed to create /data/gsi/ota: %s\n", strerror(errno));
++        LOGERR("AB update aborted: cannot create /data/gsi/ota: %s\n", strerror(errno));
++        return INSTALL_ERROR;
++    }
++
+     *cmd = {
+         "/system/bin/update_engine_sideload",
+         android::base::StringPrintf("--payload=file://%s", path),
