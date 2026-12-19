@@ -1,0 +1,24 @@
+diff --git a/OrangeFox_vendor.sh b/OrangeFox_vendor.sh
+index ed46fd2..53c38e3 100755
+--- a/OrangeFox_vendor.sh
++++ b/OrangeFox_vendor.sh
+@@ -1153,7 +1153,8 @@ process_reference_vendor_boot_image() {
+ 	# unpack the newly-built vendor_boot
+ 	cd $fox_tmp_dir;
+ 	$FOX_VENDOR_PATH/tools/magiskboot unpack -n "$image";
+-	if [ "$?" != "0" ]; then
++	local unpack_rc=$?;
++	if [ "$unpack_rc" != "0" -a "$unpack_rc" != "3" ]; then
+ 		echo -e "${RED}-- Error unpacking $image ... ${NC}";
+ 		cd $here;
+ 		rm -rf $tmp_dir $fox_tmp_dir;
+@@ -1168,7 +1169,8 @@ process_reference_vendor_boot_image() {
+ 	# unpack the stock image
+ 	cd $tmp_dir;
+ 	$FOX_VENDOR_PATH/tools/magiskboot unpack -n "$FOX_REFERENCE_VENDOR_BOOT_IMAGE"; # unpack stock image
+-	if [ "$?" != "0" ]; then
++	local unpack_rc=$?;
++	if [ "$unpack_rc" != "0" -a "$unpack_rc" != "3" ]; then
+ 		echo -e "${RED}-- Error unpacking $FOX_REFERENCE_VENDOR_BOOT_IMAGE ... ${NC}";
+ 		cd $here;
+ 		rm -rf $tmp_dir $fox_tmp_dir;
