@@ -173,6 +173,9 @@ TW_USE_LEGACY_BATTERY_SERVICES := true
 # adds the MTP function (ffs.mtp) and the mtp,adb composition (no f_mtp in kernel).
 TW_EXCLUDE_DEFAULT_USB_INIT := true
 TW_HAS_MTP := true
+TW_INCLUDE_FASTBOOTD := true
+# libxml2 is not linked by any recovery binary; drop it to keep vendor_boot under 64 MiB.
+TW_EXCLUDE_LIBXML2 := true
 # Decryption: FBE v2 + metadata encryption via the stock MITEE KeyMint 4.0 / gatekeeper stack
 TW_INCLUDE_CRYPTO := true
 TW_INCLUDE_CRYPTO_FBE := true

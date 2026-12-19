@@ -1,7 +1,7 @@
 # emerald (MT6789) OrangeFox fox_16.0 recovery init.
 # USB setup from the stock 305 recovery ramdisk (init.recovery.mt6789.rc). Not taken from it:
-# "start adbd" on non-debuggable builds and mtk_plpath_utils (not in our ramdisk; LineageOS
-# create_pl_dev.recovery creates the preloader links instead).
+# "start adbd" on non-debuggable builds and mtk_plpath_utils (not in our ramdisk; we build
+# LineageOS create_pl_dev and launch it from on post-fs to create the preloader links).
 #
 # Decryption stack: stock MITEE userspace (tee-supplicant, KeyMint 4.0 AIDL service, AIDL
 # gatekeeper service, TAs) carried in the ramdisk under /system and /vendor/mitee/ta, because
@@ -18,6 +18,16 @@ on post-fs
     wait /dev/block/by-name/persist 5
     mkdir /mnt/vendor/persist 0771 root root
     mount ext4 /dev/block/by-name/persist /mnt/vendor/persist rw nosuid nodev noatime
+    # Create dynamic preloader_raw_a/_b devices from the UFS GPT so update_engine_sideload can
+    # flash LineageOS payload firmware partitions (no preloader_raw_a/b in /dev/block/by-name).
+    mkdir /dev/block/mapper 0755 root root
+    exec u:r:recovery:s0 root root -- /system/bin/create_pl_dev
+    wait /dev/block/mapper/preloader_raw_a 5
+    wait /dev/block/mapper/preloader_raw_b 5
+    symlink /dev/block/mapper/preloader_raw_a /dev/block/mapper/pl_a
+    symlink /dev/block/mapper/preloader_raw_b /dev/block/mapper/pl_b
+    symlink /dev/block/mapper/preloader_raw_a /dev/block/by-name/preloader_raw_a
+    symlink /dev/block/mapper/preloader_raw_b /dev/block/by-name/preloader_raw_b
     # Adopt the installed ROM's KeyMint identity (release + both patch levels) from the
     # persist cache before KeyMint starts; the late authoritative read runs from
     # /system/bin/beforemodules.sh (after super is mapped, before Decrypt_Data).
